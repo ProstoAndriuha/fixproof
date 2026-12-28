@@ -74,6 +74,19 @@ jobs:
 | `INLINE_TESTS_UNISOLATED` | Inline tests changed in non-splittable source file | `0` | `1` |
 | `TIMED_OUT` | Test/build command exceeded `--timeout` | `2` | `2` |
 
+## Real-world validation
+
+Tested against real pull requests across Rust and JavaScript repositories:
+
+| Repository & PR | Type | Verdict | Head run | Base + PR tests |
+| :--- | :--- | :--- | :---: | :---: |
+| `codesnap #283` | Bugfix (JS) | `VERIFIED` | `PASSED` (6.2s) | `FAILED` (`TestFailure`, 8.6s) |
+| `codesnap #284` | Bugfix (JS) | `VERIFIED` | `PASSED` (6.5s) | `FAILED` (`TestFailure`, 7.1s) |
+| `mcpscope #7` | New API (Rust + 3 inline `#[cfg(test)]`) | `COMPILE_FAILED_ON_BASE` | `PASSED` (23.6s) | `FAILED` (`CompileError`, 3.8s) |
+| `mcpscope #8` | New API (Rust) | `COMPILE_FAILED_ON_BASE` | `PASSED` (9.3s) | `FAILED` (`CompileError`, 5.7s) |
+| `harflow #27` | New field (Rust workspace + inline) | `COMPILE_FAILED_ON_BASE` | `PASSED` (18.9s) | `FAILED` (`CompileError`, 2.8s) |
+| `safechunk #15` | Benchmarks (no tests) | `NO_TEST_CHANGES` | — | — |
+
 ## Roadmap (modular layers)
 
 - **Layer 1 (shipped):** Deterministic Proof-of-Fix Gate (`fixproof check`) — zero LLM cost.
