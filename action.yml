@@ -1,0 +1,95 @@
+name: "fixproof — Proof-of-Fix Gate"
+description: "Verify that pull request tests fail on the base branch without the fix and pass on the PR head."
+
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  base:
+    description: "Base git ref to test against (e.g. origin/main)"
+    required: false
+    default: "origin/${{ github.base_ref }}"
+  head:
+    description: "Head git ref containing the PR"
+    required: false
+    default: "HEAD"
+  test-cmd:
+    description: "Test command to run (auto-detected if empty)"
+    required: false
+    default: ""
+  build-cmd:
+    description: "Optional build command to separate compile errors from test failures"
+    required: false
+    default: ""
+  test-glob:
+    description: "Additional glob pattern for test files"
+    required: false
+    default: ""
+  ignore-glob:
+    description: "Additional glob pattern for ignored docs/metadata files"
+    required: false
+    default: ""
+  timeout:
+    description: "Command timeout in seconds"
+    required: false
+    default: "300"
+  strict:
+    description: "Fail when source changes have no isolated tests (true|false)"
+    required: false
+    default: "false"
+  fail-on-compile-error:
+    description: "Fail when PR tests do not compile against base (true|false)"
+    required: false
+    default: "false"
+  format:
+    description: "Stdout report format (text|json|markdown)"
+    required: false
+    default: "text"
+
+outputs:
+  verdict:
+    description: "Result verdict code (VERIFIED, UNPROVEN, SKIPPED, NO_TEST_CHANGES, etc.)"
+    value: ${{ steps.run.outputs.verdict }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Build fixproof
+      shell: bash
+      run: |
+        cargo build --release --manifest-path "${{ github.action_path }}/Cargo.toml"
+
+    - name: Run Proof-of-Fix gate
+      id: run
+      shell: bash
+      env:
+        FP_BASE: ${{ inputs.base }}
+        FP_HEAD: ${{ inputs.head }}
+        FP_TEST_CMD: ${{ inputs.test-cmd }}
+        FP_BUILD_CMD: ${{ inputs.build-cmd }}
+        FP_TEST_GLOB: ${{ inputs.test-glob }}
+        FP_IGNORE_GLOB: ${{ inputs.ignore-glob }}
+        FP_TIMEOUT: ${{ inputs.timeout }}
+        FP_STRICT: ${{ inputs.strict }}
+        FP_FAIL_COMPILE: ${{ inputs.fail-on-compile-error }}
+        FP_FORMAT: ${{ inputs.format }}
+      run: |
+        BIN="${{ github.action_path }}/target/release/fixproof"
+        ARGS=(check --base "$FP_BASE" --head "$FP_HEAD" --timeout "$FP_TIMEOUT" --format "$FP_FORMAT" --github-summary)
+        if [ -n "$FP_TEST_CMD" ]; then ARGS+=(--test-cmd "$FP_TEST_CMD"); fi
+        if [ -n "$FP_BUILD_CMD" ]; then ARGS+=(--build-cmd "$FP_BUILD_CMD"); fi
+        if [ -n "$FP_TEST_GLOB" ]; then ARGS+=(--test-glob "$FP_TEST_GLOB"); fi
+        if [ -n "$FP_IGNORE_GLOB" ]; then ARGS+=(--ignore-glob "$FP_IGNORE_GLOB"); fi
+        if [ "$FP_STRICT" = "true" ]; then ARGS+=(--strict); fi
+        if [ "$FP_FAIL_COMPILE" = "true" ]; then ARGS+=(--fail-on-compile-error); fi
+
+        set +e
+        OUTPUT=$("$BIN" "${ARGS[@]}")
+        EXIT_CODE=$?
+        set -e
+
+        printf '%s\n' "$OUTPUT"
+        VERDICT=$(printf '%s\n' "$OUTPUT" | head -n 1 | sed -n 's/^fixproof: //p')
+        echo "verdict=${VERDICT:-UNKNOWN}" >> "$GITHUB_OUTPUT"
+        exit "$EXIT_CODE"

@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test
+
+      - name: Dogfood fixproof on PR
+        if: github.event_name == 'pull_request'
+        run: |
+          cargo run -- check \
+            --base "origin/${{ github.base_ref }}" \
+            --head HEAD \
+            --test-cmd "cargo test" \
+            --github-summary
