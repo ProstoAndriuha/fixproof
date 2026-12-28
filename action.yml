@@ -55,15 +55,57 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - name: Build fixproof
+    - name: Install or build fixproof
+      id: install
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
       run: |
-        cargo build --release --manifest-path "${{ github.action_path }}/Cargo.toml"
+        VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ACTION_PATH/Cargo.toml" | head -n 1)
+        OS=$(uname -s)
+        ARCH=$(uname -m)
+        TARGET=""
+        case "${OS}/${ARCH}" in
+          Linux/x86_64)  TARGET="x86_64-unknown-linux-gnu" ;;
+          Darwin/arm64)  TARGET="aarch64-apple-darwin" ;;
+        esac
+
+        BIN_DIR="${RUNNER_TEMP}/fixproof-bin"
+        mkdir -p "$BIN_DIR"
+
+        if [ -n "$TARGET" ] && [ -n "$VERSION" ]; then
+          ASSET="fixproof-v${VERSION}-${TARGET}.tar.gz"
+          BASE_URL="https://github.com/ProstoAndriuha/fixproof/releases/download/v${VERSION}"
+          if curl -fsSL "${BASE_URL}/${ASSET}" -o "${BIN_DIR}/${ASSET}" \
+             && curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "${BIN_DIR}/SHA256SUMS.txt"; then
+            EXPECTED=$(awk -v f="$ASSET" '$2 == f {print $1}' "${BIN_DIR}/SHA256SUMS.txt")
+            if [ -n "$EXPECTED" ]; then
+              if command -v sha256sum >/dev/null 2>&1; then
+                ACTUAL=$(sha256sum "${BIN_DIR}/${ASSET}" | awk '{print $1}')
+              else
+                ACTUAL=$(shasum -a 256 "${BIN_DIR}/${ASSET}" | awk '{print $1}')
+              fi
+              if [ "$EXPECTED" = "$ACTUAL" ]; then
+                tar -xzf "${BIN_DIR}/${ASSET}" -C "$BIN_DIR"
+                chmod +x "${BIN_DIR}/fixproof"
+                echo "bin=${BIN_DIR}/fixproof" >> "$GITHUB_OUTPUT"
+                echo "Downloaded verified prebuilt fixproof v${VERSION} (${TARGET})"
+                exit 0
+              fi
+              echo "::warning::SHA-256 mismatch for ${ASSET}; falling back to source build"
+            fi
+          fi
+        fi
+
+        echo "Prebuilt binary unavailable for ${OS}/${ARCH}; building from source..."
+        cargo build --release --manifest-path "${ACTION_PATH}/Cargo.toml"
+        echo "bin=${ACTION_PATH}/target/release/fixproof" >> "$GITHUB_OUTPUT"
 
     - name: Run Proof-of-Fix gate
       id: run
       shell: bash
       env:
+        FP_BIN: ${{ steps.install.outputs.bin }}
         FP_BASE: ${{ inputs.base }}
         FP_HEAD: ${{ inputs.head }}
         FP_TEST_CMD: ${{ inputs.test-cmd }}
@@ -75,7 +117,6 @@ runs:
         FP_FAIL_COMPILE: ${{ inputs.fail-on-compile-error }}
         FP_FORMAT: ${{ inputs.format }}
       run: |
-        BIN="${{ github.action_path }}/target/release/fixproof"
         ARGS=(check --base "$FP_BASE" --head "$FP_HEAD" --timeout "$FP_TIMEOUT" --format "$FP_FORMAT" --github-summary)
         if [ -n "$FP_TEST_CMD" ]; then ARGS+=(--test-cmd "$FP_TEST_CMD"); fi
         if [ -n "$FP_BUILD_CMD" ]; then ARGS+=(--build-cmd "$FP_BUILD_CMD"); fi
@@ -85,7 +126,7 @@ runs:
         if [ "$FP_FAIL_COMPILE" = "true" ]; then ARGS+=(--fail-on-compile-error); fi
 
         set +e
-        OUTPUT=$("$BIN" "${ARGS[@]}")
+        OUTPUT=$("$FP_BIN" "${ARGS[@]}")
         EXIT_CODE=$?
         set -e
 

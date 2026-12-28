@@ -23,7 +23,7 @@ jobs:
           fetch-depth: 0
 
       - name: Run fixproof
-        uses: ProstoAndriuha/fixproof@v0.1.0
+        uses: ProstoAndriuha/fixproof@v0.2.0
         with:
           base: origin/${{ github.base_ref }}
           head: HEAD

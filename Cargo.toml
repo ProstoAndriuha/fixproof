@@ -1,6 +1,6 @@
 [package]
 name = "fixproof"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Proof-of-Fix gate for pull requests: verifies PR tests fail before the fix and pass after it."
 license = "MIT"

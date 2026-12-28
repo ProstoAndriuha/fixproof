@@ -54,12 +54,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ProstoAndriuha/fixproof@v0.1.0
+      - uses: ProstoAndriuha/fixproof@v0.2.0
         with:
           base: origin/${{ github.base_ref }}
           head: HEAD
           strict: "false"
 ```
+
+The GitHub Action automatically downloads a SHA-256 verified prebuilt binary for Linux (`x86_64`) and macOS (`arm64`) and falls back to `cargo build --release` on other platforms.
 
 ## Verdicts & exit codes
 
